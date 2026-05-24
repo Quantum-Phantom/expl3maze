@@ -1,0 +1,241 @@
+\documentclass{ltxdoc}
+\title{The \textsf{maze} package}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{inconsolata}
+\usepackage{listings}
+\lstset{
+    basicstyle=\ttfamily,
+    numbers=left,
+    numberstyle=\small,
+    stepnumber=1,
+    numbersep=5pt
+}
+\usepackage{xcolor}
+\usepackage{indentfirst}
+\usepackage{changepage}
+\usepackage[colorlinks,linkcolor=purple]{hyperref}
+\usepackage{maze}
+\author{Sicheng Du\\\href{mailto:siddsc@foxmail.com}{siddsc@foxmail.com}}
+\date{May 24, 2026~~v1.3}
+\begin{document}
+\maketitle
+\section{Changes in this version}
+\begin{enumerate}
+\item Added a storage feature: \verb|\mazesave{name}{size}[seed]| saves the rendered maze in a named box register so that \verb|\mazeuse{name}| can reproduce the exact same maze later.
+\item Added input validation for the \verb|size| argument: it must be an integer in the range 2--99; the package now raises an error for out-of-range values.
+\item The distribution will move to a documented \texttt{.dtx}/\texttt{.ins} workflow.
+\end{enumerate}
+\section{User instructions}
+The \textsf{maze} package can generate random square mazes of a specified size, which can be played by starting from the bottom-left corner and navigating to the top-right corner.
+
+\begin{macro}{\maze}
+\marg{size}\oarg{seed} is the syntax of the command that generates a maze. Thereinto
+\begin{description}
+\item[\marg{size}] controls the density of the walls inside the maze and directly influences its complexity. It must be a positive integer in the range \textbf{[2,99]}.
+
+\item[\oarg{seed}] is an optional parameter that specifies the seed for random numbers. If it is omitted, the current time (minute) will be used as the seed instead.
+\end{description}\end{macro}
+
+\begin{macro}{\mazesave}
+\marg{name}\marg{size}\oarg{seed} generates a maze once, stores the rendered result under \marg{name}, and allows that exact maze to be typeset again later.
+\end{macro}
+
+\begin{macro}{\mazeuse}
+\marg{name} typesets a maze that was previously stored with \cs{mazesave}.
+\end{macro}
+
+As an example, the mazes in Figure \ref{fig:mazes} can be created by \cs{mazesave\{demo\}\{20\}} and then \cs{maze\{30\}[4]}, \cs{mazeuse\{demo\}}, \cs{mazeuse\{demo\}} respectively. Note that the second and the third mazes will vary according to the time at which the compilation takes place, but always remain mutually identical.
+\begin{figure}[htbp]
+\centering
+\mazesave{demo}{20}
+\maze{30}[4]\hfill\mazeuse{demo}\hfill\mazeuse{demo}
+\caption{Examples of mazes}\label{fig:mazes}
+\end{figure}
+
+\clearpage
+\section{Implementation}
+This package uses the \textsf{expl3} programming layer. Under the scope of \cs{ExplSyntaxOn} we first define some variables for the main algorithm
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=1]
+\int_new:N\l_maze_rand_int                         % The random variable
+\int_new:N\l_maze_old_int                          % These 2 are for the union
+\int_new:N\l_maze_new_int                          % operation of union-find sets
+\dim_const:Nn\g_maze_size_dim{\linewidth}          % Stores the line width
+\intarray_new:Nn\g_maze_map_intarray{10000}        % Map of the maze
+\intarray_new:Nn\g_walls_v_intarray{9900}          % Marks the existance of
+\intarray_new:Nn\g_walls_h_intarray{9900}          % vertical or horizontal walls
+\box_new:N\l_maze_store_box                        % For storing the generated maze
+\bool_new:N\l_maze_size_valid_bool                 % For validating the input size
+\end{lstlisting}
+\end{adjustwidth}
+and the messages to evoke for nonexistent maze names or out-of-range maze sizes.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\msg_new:nnn{maze}{undefined-maze}{Maze~`#1'~has~not~been~stored.}
+\msg_new:nnn{maze}{invalid-size}{Maze~size~`#1'~must~be~an~integer~in~the~range~2--99.}
+\end{lstlisting}
+\end{adjustwidth}
+
+The following checks whether an integer input lies in the range $[2,99]$.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\cs_new_protected:Npn\maze_validate_size:n#1{
+  \bool_set_true:N\l_maze_size_valid_bool
+  \int_compare:nNnTF{#1}<{2}{
+    \bool_set_false:N\l_maze_size_valid_bool
+    \msg_error:nnn{maze}{invalid-size}{#1}
+  }{
+    \int_compare:nNnTF{#1}>{99}{
+      \bool_set_false:N\l_maze_size_valid_bool
+      \msg_error:nnn{maze}{invalid-size}{#1}
+    }{}
+  }
+}
+\end{lstlisting}
+\end{adjustwidth}
+
+We proceed to the internal macro for generating the maze.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\cs_new_protected:Npn\m@ze#1#2{
+  \sys_gset_rand_seed:n{#2}
+  \intarray_gzero:N\g_maze_map_intarray
+  \intarray_gzero:N\g_walls_v_intarray
+  \intarray_gzero:N\g_walls_h_intarray
+  \int_step_inline:nn{#1*#1}{
+    \intarray_gset:Nnn\g_maze_map_intarray{##1}{##1}
+  }
+  \int_step_inline:nn{#1*(#1-1)}{
+    \intarray_gset:Nnn\g_walls_v_intarray{##1}{1}
+    \intarray_gset:Nnn\g_walls_h_intarray{##1}{1}
+  }
+  \bool_do_until:nn{
+    \int_compare_p:nNn{\intarray_item:Nn\g_maze_map_intarray{1}}
+    ={\intarray_item:Nn\g_maze_map_intarray{#1*#1}}
+  }{
+    \int_set:Nn\l_maze_rand_int{\int_rand:n{#1*(#1-1)}}
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_v_intarray{\l_maze_rand_int}}{}{
+      \int_compare:nNnTF{
+        \intarray_item:Nn\g_maze_map_intarray{
+          \l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+        }
+      }={
+        \intarray_item:Nn\g_maze_map_intarray{
+          1+\l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+        }
+      }{}{
+        \int_set:Nn\l_maze_new_int{
+          \intarray_item:Nn\g_maze_map_intarray{
+            1+\l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+          }
+        }
+        \int_set:Nn\l_maze_old_int{
+          \intarray_item:Nn\g_maze_map_intarray{
+            \l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+          }
+        }
+        \intarray_gset:Nnn\g_walls_v_intarray{\l_maze_rand_int}{0}
+        \int_step_inline:nn{#1*#1}{
+          \int_compare:nNnTF{\l_maze_old_int}={\intarray_item:Nn\g_maze_map_intarray{##1}}
+          {\intarray_gset:Nnn\g_maze_map_intarray{##1}{\l_maze_new_int}}{}
+        }
+      }
+    }
+    \int_set:Nn\l_maze_rand_int{\int_rand:n{#1*(#1-1)}}
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_h_intarray{\l_maze_rand_int}}{}{
+      \int_compare:nNnTF{\intarray_item:Nn\g_maze_map_intarray{\l_maze_rand_int}}
+      ={\intarray_item:Nn\g_maze_map_intarray{#1+\l_maze_rand_int}}{}{
+        \int_set:Nn\l_maze_new_int{
+          \intarray_item:Nn\g_maze_map_intarray{#1+\l_maze_rand_int}
+        }
+        \int_set:Nn\l_maze_old_int{
+          \intarray_item:Nn\g_maze_map_intarray{\l_maze_rand_int}
+        }
+        \intarray_gset:Nnn\g_walls_h_intarray{\l_maze_rand_int}{0}
+        \int_step_inline:nn{#1*#1}{
+          \int_compare:nNnTF{\l_maze_old_int}={\intarray_item:Nn\g_maze_map_intarray{##1}}
+          {\intarray_gset:Nnn\g_maze_map_intarray{##1}{\l_maze_new_int}}{}
+        }
+      }
+    }
+  }
+}
+\end{lstlisting}
+\end{adjustwidth}
+The algorithm can be described as follows,
+\begin{enumerate}
+\item Use a union-find set to maintain the states of the cells so that two grids are in the same set if and only if there exists a path in the maze between them.
+\item Initially all ``walls'' are set up, so every cell is isolated, so put each of them in a separate set.
+\item Find a random wall, and let $x$, $y$ denote the cells on either side. If $\textit{find}(x)\ne\textit{find}(y)$, then remove the wall and perform $\textit{union}(x,y)$.
+\item Repeat step 3 until the starting point and the destination belong to the same set, which indicates that the maze has a feasible solution.
+\end{enumerate}
+
+After running the main algorithm we draw the maze.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\cs_new_protected:Npn\maze_draw:nn#1#2{
+  \m@ze{#1}{#2}
+  \setlength{\unitlength}{\fp_eval:n{.4/#1}\g_maze_size_dim}
+  \begin{picture}(#1,#1)(0,0)
+  \put(0,0){\line(0,1){#1}} \put(#1,#1){\line(0,-1){#1}}
+  \put(\int_eval:n{#1-1},#1){\line(-1,0){\int_eval:n{#1-1}}}
+  \put(1,0){\line(1,0){\int_eval:n{#1-1}}}
+  \int_step_inline:nn{#1*(#1-1)}{
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_h_intarray{##1}}{}{
+      \put(
+        \int_mod:nn{##1-1}{#1},
+        \int_eval:n{1+\int_div_truncate:nn{##1-1}{#1}}
+      ){\line(1,0){1}}
+    }
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_v_intarray{##1}}{}{
+      \put(
+        \int_mod:nn{##1}{#1-1},
+        \int_div_truncate:nn{##1-1}{#1-1}
+      ){\line(0,1){1}}
+    }
+  }
+  \end{picture}
+}
+\end{lstlisting}
+\end{adjustwidth}
+
+Only the rendered figure but not the maze data will be saved for reuse.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\cs_new_protected:Npn\maze_save:nnn#1#2#3{
+  \maze_validate_size:n{#2}
+  \bool_if:NT\l_maze_size_valid_bool{
+    \hbox_set:Nn\l_maze_store_box{\maze_draw:nn{#2}{#3}}
+    \cs_if_exist:cF{maze_saved_#1}{\box_new:c{maze_saved_#1}}
+    \box_gset_eq:cN{maze_saved_#1}\l_maze_store_box
+  }
+}
+\cs_new_protected:Npn\maze_use:n#1{
+  \cs_if_exist:cTF{maze_saved_#1}{\box_use:c{maze_saved_#1}}{
+    \msg_error:nnn{maze}{undefined-maze}{#1}
+  }
+}
+\end{lstlisting}
+\end{adjustwidth}
+
+Lastly, the user macros are a simple encapsulation of the previous internal ones.
+\begin{adjustwidth}{-1cm}{-1cm}
+\begin{lstlisting}[firstnumber=last]
+\NewDocumentCommand\maze{mO{\c_sys_minute_int}}{
+  \maze_validate_size:n{#1}
+  \bool_if:NT\l_maze_size_valid_bool{
+    \maze_draw:nn{#1}{#2}
+  }
+}
+\NewDocumentCommand\mazesave{m m O{\c_sys_minute_int}}{
+  \maze_save:nnn{#1}{#2}{#3}
+}
+\NewDocumentCommand\mazeuse{m}{
+  \maze_use:n{#1}
+}
+\ExplSyntaxOff
+% End of package code
+\end{lstlisting}
+\end{adjustwidth}
+\end{document}

@@ -1,0 +1,142 @@
+% Copyright (C) 2026 by Sicheng Du <siddsc@foxmail.com>
+% This project is distributed under the LaTeX Project Public License, version 1.3c.
+%-------------------------%
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{maze}[1.2]
+\ExplSyntaxOn
+\int_new:N\l_maze_rand_int
+\int_new:N\l_maze_old_int
+\int_new:N\l_maze_new_int
+\dim_const:Nn\g_maze_size_dim{\linewidth}
+\intarray_new:Nn\g_maze_map_intarray{10000}
+\intarray_new:Nn\g_walls_v_intarray{9900}
+\intarray_new:Nn\g_walls_h_intarray{9900}
+\box_new:N\l_maze_store_box
+\bool_new:N\l_maze_size_valid_bool
+\msg_new:nnn{maze}{undefined-maze}{Maze~`#1'~has~not~been~stored.}
+\msg_new:nnn{maze}{invalid-size}{Maze~size~`#1'~must~be~an~integer~in~the~range~2--99.}
+\cs_new_protected:Npn\maze_validate_size:n#1{
+  \bool_set_true:N\l_maze_size_valid_bool
+  \int_compare:nNnTF{#1}<{2}{
+    \bool_set_false:N\l_maze_size_valid_bool
+    \msg_error:nnn{maze}{invalid-size}{#1}
+  }{
+    \int_compare:nNnTF{#1}>{99}{
+      \bool_set_false:N\l_maze_size_valid_bool
+      \msg_error:nnn{maze}{invalid-size}{#1}
+    }{}
+  }
+}
+\cs_new_protected:Npn\m@ze#1#2{
+  \sys_gset_rand_seed:n{#2}
+  \intarray_gzero:N\g_maze_map_intarray
+  \intarray_gzero:N\g_walls_v_intarray
+  \intarray_gzero:N\g_walls_h_intarray
+  \int_step_inline:nn{#1*#1}{
+    \intarray_gset:Nnn\g_maze_map_intarray{##1}{##1}
+  }
+  \int_step_inline:nn{#1*(#1-1)}{
+    \intarray_gset:Nnn\g_walls_v_intarray{##1}{1}
+    \intarray_gset:Nnn\g_walls_h_intarray{##1}{1}
+  }
+  \bool_do_until:nn{
+    \int_compare_p:nNn{\intarray_item:Nn\g_maze_map_intarray{1}}
+    ={\intarray_item:Nn\g_maze_map_intarray{#1*#1}}
+  }{
+    \int_set:Nn\l_maze_rand_int{\int_rand:n{#1*(#1-1)}}
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_v_intarray{\l_maze_rand_int}}{}{
+      \int_compare:nNnTF{
+        \intarray_item:Nn\g_maze_map_intarray{
+          \l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+        }
+      }={
+        \intarray_item:Nn\g_maze_map_intarray{
+          1+\l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+        }
+      }{}{
+        \int_set:Nn\l_maze_new_int{
+          \intarray_item:Nn\g_maze_map_intarray{
+            1+\l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+          }
+        }
+        \int_set:Nn\l_maze_old_int{
+          \intarray_item:Nn\g_maze_map_intarray{
+            \l_maze_rand_int+\int_div_truncate:nn{\l_maze_rand_int-1}{#1-1}
+          }
+        }
+        \intarray_gset:Nnn\g_walls_v_intarray{\l_maze_rand_int}{0}
+        \int_step_inline:nn{#1*#1}{
+          \int_compare:nNnTF{\l_maze_old_int}={\intarray_item:Nn\g_maze_map_intarray{##1}}
+          {\intarray_gset:Nnn\g_maze_map_intarray{##1}{\l_maze_new_int}}{}
+        }
+      }
+    }
+    \int_set:Nn\l_maze_rand_int{\int_rand:n{#1*(#1-1)}}
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_h_intarray{\l_maze_rand_int}}{}{
+      \int_compare:nNnTF{\intarray_item:Nn\g_maze_map_intarray{\l_maze_rand_int}}
+      ={\intarray_item:Nn\g_maze_map_intarray{#1+\l_maze_rand_int}}{}{
+        \int_set:Nn\l_maze_new_int{
+          \intarray_item:Nn\g_maze_map_intarray{#1+\l_maze_rand_int}
+        }
+        \int_set:Nn\l_maze_old_int{
+          \intarray_item:Nn\g_maze_map_intarray{\l_maze_rand_int}
+        }
+        \intarray_gset:Nnn\g_walls_h_intarray{\l_maze_rand_int}{0}
+        \int_step_inline:nn{#1*#1}{
+          \int_compare:nNnTF{\l_maze_old_int}={\intarray_item:Nn\g_maze_map_intarray{##1}}
+          {\intarray_gset:Nnn\g_maze_map_intarray{##1}{\l_maze_new_int}}{}
+        }
+      }
+    }
+  }
+}
+\cs_new_protected:Npn\maze_draw:nn#1#2{
+  \m@ze{#1}{#2}
+  \setlength{\unitlength}{\fp_eval:n{.4/#1}\g_maze_size_dim}
+  \begin{picture}(#1,#1)(0,0)
+  \put(0,0){\line(0,1){#1}} \put(#1,#1){\line(0,-1){#1}}
+  \put(\int_eval:n{#1-1},#1){\line(-1,0){\int_eval:n{#1-1}}}
+  \put(1,0){\line(1,0){\int_eval:n{#1-1}}}
+  \int_step_inline:nn{#1*(#1-1)}{
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_h_intarray{##1}}{}{
+      \put(
+        \int_mod:nn{##1-1}{#1},
+        \int_eval:n{1+\int_div_truncate:nn{##1-1}{#1}}
+      ){\line(1,0){1}}
+    }
+    \int_compare:nNnTF{0}={\intarray_item:Nn\g_walls_v_intarray{##1}}{}{
+      \put(
+        \int_mod:nn{##1}{#1-1},
+        \int_div_truncate:nn{##1-1}{#1-1}
+      ){\line(0,1){1}}
+    }
+  }
+  \end{picture}
+}
+\cs_new_protected:Npn\maze_save:nnn#1#2#3{
+  \maze_validate_size:n{#2}
+  \bool_if:NT\l_maze_size_valid_bool{
+    \hbox_set:Nn\l_maze_store_box{\maze_draw:nn{#2}{#3}}
+    \cs_if_exist:cF{maze_saved_#1}{\box_new:c{maze_saved_#1}}
+    \box_gset_eq:cN{maze_saved_#1}\l_maze_store_box
+  }
+}
+\cs_new_protected:Npn\maze_use:n#1{
+  \cs_if_exist:cTF{maze_saved_#1}{\box_use:c{maze_saved_#1}}{
+    \msg_error:nnn{maze}{undefined-maze}{#1}
+  }
+}
+\NewDocumentCommand\maze{mO{\c_sys_minute_int}}{
+  \maze_validate_size:n{#1}
+  \bool_if:NT\l_maze_size_valid_bool{
+    \maze_draw:nn{#1}{#2}
+  }
+}
+\NewDocumentCommand\mazesave{m m O{\c_sys_minute_int}}{
+  \maze_save:nnn{#1}{#2}{#3}
+}
+\NewDocumentCommand\mazeuse{m}{
+  \maze_use:n{#1}
+}
+\ExplSyntaxOff
+% End of package code
