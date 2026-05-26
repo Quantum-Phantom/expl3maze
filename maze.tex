@@ -2,6 +2,7 @@
 \title{The \textsf{maze} package}
 \usepackage[margin=2cm]{geometry}
 \usepackage{graphicx}
+\usepackage[T1]{fontenc}
 \usepackage{inconsolata}
 \usepackage{listings}
 \lstset{
@@ -14,17 +15,21 @@
 \usepackage{xcolor}
 \usepackage{indentfirst}
 \usepackage{changepage}
-\usepackage[colorlinks,linkcolor=purple]{hyperref}
+\usepackage{hypdoc}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=purple
+}
 \usepackage{maze}
 \author{Sicheng Du\\\href{mailto:siddsc@foxmail.com}{siddsc@foxmail.com}}
-\date{May 24, 2026~~v1.3}
+\date{May 25, 2026~~v1.4}
 \begin{document}
 \maketitle
 \section{Changes in this version}
 \begin{enumerate}
 \item Added a storage feature: \verb|\mazesave{name}{size}[seed]| saves the rendered maze in a named box register so that \verb|\mazeuse{name}| can reproduce the exact same maze later.
 \item Added input validation for the \verb|size| argument: it must be an integer in the range 2--99; the package now raises an error for out-of-range values.
-\item The distribution will move to a documented \texttt{.dtx}/\texttt{.ins} workflow.
+\item Stored mazes now also keep a solved overlay, and \verb|\mazeuse[solution]{name}| can typeset that overlay on demand.
 \end{enumerate}
 \section{User instructions}
 The \textsf{maze} package can generate random square mazes of a specified size, which can be played by starting from the bottom-left corner and navigating to the top-right corner.
@@ -42,14 +47,14 @@ The \textsf{maze} package can generate random square mazes of a specified size, 
 \end{macro}
 
 \begin{macro}{\mazeuse}
-\marg{name} typesets a maze that was previously stored with \cs{mazesave}.
+\oarg{view}\marg{name} typesets a maze that was previously stored with \cs{mazesave}. Use \verb|solution| as the optional view argument to show the stored solution overlay.
 \end{macro}
 
-As an example, the mazes in Figure \ref{fig:mazes} can be created by \cs{mazesave\{demo\}\{20\}} and then \cs{maze\{30\}[4]}, \cs{mazeuse\{demo\}}, \cs{mazeuse\{demo\}} respectively. Note that the second and the third mazes will vary according to the time at which the compilation takes place, but always remain mutually identical.
+As an example, the mazes in Figure \ref{fig:mazes} can be created by \cs{mazesave\{demo\}\{20\}} followed by \cs{maze\{30\}[4]}, \cs{mazeuse\{demo\}}, and \cs{mazeuse\{demo\}}. Note that the second and the third mazes will vary according to the time at which the compilation takes place, but always remain mutually identical.
 \begin{figure}[htbp]
 \centering
 \mazesave{demo}{20}
-\maze{30}[4]\hfill\mazeuse{demo}\hfill\mazeuse{demo}
+\maze{30}[4]\hfill\mazeuse{demo}\hfill\mazeuse[solution]{demo}
 \caption{Examples of mazes}\label{fig:mazes}
 \end{figure}
 
